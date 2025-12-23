@@ -89,8 +89,6 @@ def load_pretrained_model(model_path, model_base, model_name, load_8bit=False, l
             else:
                 tokenizer = AutoTokenizer.from_pretrained(model_base, use_fast=False)
                 cfg_pretrained = AutoConfig.from_pretrained(model_path)
-                model = GeoChatLlamaForCausalLM.from_pretrained(model_base, low_cpu_mem_usage=True, config=cfg_pretrained, **kwargs)
-
             mm_projector_weights = torch.load(os.path.join(model_path, 'mm_projector.bin'), map_location='cpu')
             mm_projector_weights = {k: v.to(torch.float16) for k, v in mm_projector_weights.items()}
             model.load_state_dict(mm_projector_weights, strict=False)
@@ -99,9 +97,27 @@ def load_pretrained_model(model_path, model_base, model_name, load_8bit=False, l
                 tokenizer = AutoTokenizer.from_pretrained(model_path, use_fast=True)
                 model = GeoChatMPTForCausalLM.from_pretrained(model_path, low_cpu_mem_usage=True, **kwargs)
             else:
-                print("Loading GeoChat......")
                 tokenizer = AutoTokenizer.from_pretrained(model_path, use_fast=False)
-                model = GeoChatLlamaForCausalLM.from_pretrained(model_path, low_cpu_mem_usage=True, **kwargs)
+                
+                # 2. 【核心修改】动态加载并修正 Config
+                cfg_pretrained = AutoConfig.from_pretrained(model_path)
+                
+                # 你的本地 CLIP 绝对路径（请确保这个目录下有 config.json）
+                local_clip_path = "/root/.cache/huggingface/hub/models--openai--clip-vit-large-patch14-336/snapshots/ce19dc912ca5cd21c8a653c79e251e808ccabcd1" 
+
+                if os.path.exists(local_clip_path):
+                    print(f">>> 命中本地策略：重定向 CLIP 路径至 {local_clip_path}")
+                    cfg_pretrained.mm_vision_tower = local_clip_path
+                else:
+                    print(f">>> 离线警告：未找到本地 CLIP 路径，请检查路径是否正确")
+
+                # 3. 【关键点】把修改后的 config 传给 from_pretrained
+                model = GeoChatLlamaForCausalLM.from_pretrained(
+                    model_path, 
+                    low_cpu_mem_usage=True, 
+                    config=cfg_pretrained,  # 必须传入修改后的内存对象
+                    **kwargs
+                )
     else:
         # Load language model
         if model_base is not None:
@@ -145,5 +161,5 @@ def load_pretrained_model(model_path, model_base, model_name, load_8bit=False, l
         context_len = model.config.max_sequence_length
     else:
         context_len = 2048
-
+    model.tokenizer = tokenizer
     return tokenizer, model, image_processor, context_len

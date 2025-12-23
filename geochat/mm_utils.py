@@ -6,6 +6,7 @@ import torch
 from transformers import StoppingCriteria
 from geochat.constants import IMAGE_TOKEN_INDEX
 import numpy as np
+from geochat.constants import TASK_TOKENS_MAP
 
 def load_image_from_base64(image):
     return Image.open(BytesIO(base64.b64decode(image)))
@@ -85,7 +86,26 @@ def get_model_name_from_path(model_path):
     else:
         return model_paths[-1]
 
+def infer_intent_and_add_token(prompt):
+    prompt_lower = prompt.lower()
+    task_token = ""
+    
+    # 1. 简单的规则路由 (Rule-based Router)
+    if any(k in prompt_lower for k in ["where", "box", "location", "detect", "find", "哪里", "框", "位置"]):
+        task_token = TASK_TOKENS_MAP["detect"]
+    elif any(k in prompt_lower for k in ["classify", "class", "category", "type", "分类", "类别"]):
+        task_token = TASK_TOKENS_MAP["classify"]
+    elif any(k in prompt_lower for k in ["describe", "caption", "what is", "描述", "介绍"]):
+        task_token = TASK_TOKENS_MAP["caption"]
+    else:
+        task_token = TASK_TOKENS_MAP["vqa"] # 默认当问答处理
 
+    # 2. 构造新的 Prompt
+    # 逻辑：<task_token> <image> User's question
+    # 这样 task token 在最前面，方便我们在模型第一层就捕获它
+    if task_token not in prompt:
+        return f"{task_token} {prompt}"
+    return prompt
 
 
 class KeywordsStoppingCriteria(StoppingCriteria):
@@ -119,3 +139,4 @@ class KeywordsStoppingCriteria(StoppingCriteria):
                     flag=True
                     return flag
         return flag
+    

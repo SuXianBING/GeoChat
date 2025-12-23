@@ -23,7 +23,7 @@ from geochat.mm_utils import  get_model_name_from_path
 def parse_args():
     parser = argparse.ArgumentParser(description="Demo")
     # parser = argparse.ArgumentParser()
-    parser.add_argument("--model-path", type=str, default="facebook/opt-350m")
+    parser.add_argument("--model-path", type=str, default="/root/workspace/geochat-7B")
     parser.add_argument("--model-base", type=str, default=None)
     parser.add_argument("--gpu-id", type=str,default=0)
     parser.add_argument("--device", type=str, default="cuda")
